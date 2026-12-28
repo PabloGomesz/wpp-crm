@@ -2,29 +2,61 @@
 
 Quem está logado no CRM entra nas conversas sem digitar outra senha.
 
+| | Endereço | Onde fica |
+|---|---|---|
+| CRM (PHP) | `https://crm.jaeducacao.com.br` | Kangaro |
+| Conversas (Django) | `https://conversas.jaeducacao.com.br` | VPS da Hostinger, pelo Easypanel |
+
+Os dois precisam continuar dentro de `jaeducacao.com.br` e com HTTPS. Em domínios diferentes, o navegador
+bloqueia o login.
+
 ## Antes de começar
 
-As conversas rodam em outro servidor, que precisa de um **subdomínio do mesmo domínio do CRM**, com HTTPS.
-Exemplo: CRM em `https://crm.seudominio.com.br` e conversas em `https://conversas.seudominio.com.br`.
-Em domínios diferentes, o navegador bloqueia o login.
+`https://conversas.jaeducacao.com.br/login/` precisa abrir com cadeado. Se ainda não abre, termine primeiro o
+[INSTALACAO.md](../INSTALACAO.md).
+
+Tenha em mãos o valor de `CRM_SEGREDO`, que está nas variáveis do serviço no Easypanel (**Environment**). Ele
+permite entrar como qualquer usuário: não mande por mensagem nem coloque em arquivo `.js`.
 
 ## Instalar
 
-1. **Faça uma cópia do `api.php` atual.**
-2. **`api.php`:** cole o conteúdo de `bloco_api.php` (sem a linha `<?php`) logo depois da linha `if ($a === 'me')`.
-3. **`conversas.js`:** coloque na mesma pasta do `api.php` e carregue na página, antes do código da tela:
-   `<script src="conversas.js"></script>`
-4. **`config.php`:** acrescente no final:
+Tudo na pasta do CRM, na Kangaro:
+
+1. **Baixe uma cópia do `api.php`, do `config.php` e da página do CRM.** Para desfazer, é só devolvê-los.
+2. **`config.php`:** acrescente no final (antes do `?>`, se houver):
 
    ```php
-   define('CONVERSAS_URL', 'https://conversas.seudominio.com.br'); // sem barra no final
-   define('CONVERSAS_SEGREDO', 'o mesmo valor de CRM_SEGREDO do servidor de conversas');
+   define('CONVERSAS_URL', 'https://conversas.jaeducacao.com.br'); // sem barra no final
+   define('CONVERSAS_SEGREDO', 'cole aqui o valor de CRM_SEGREDO');
    ```
 
-O segredo permite entrar como qualquer usuário: não mande por mensagem nem coloque em arquivo `.js`.
+3. **`api.php`:** cole o conteúdo de `bloco_api.php`, sem a linha `<?php`, logo depois da linha que começa com
+   `if ($a === 'me')`.
+4. **`conversas.js`:** envie para a mesma pasta do `api.php`.
+5. **Página do CRM:** carregue o arquivo antes do código da tela:
+   `<script src="conversas.js"></script>`
 
-No servidor de conversas, o `.env` recebe `CRM_ORIGENS=https://crm.seudominio.com.br` e `CRM_SEGREDO`.
-Para gerar o segredo: `python3 -c "import secrets; print(secrets.token_urlsafe(48))"`.
+## Conferir
+
+Entre no CRM, aperte F12, abra o **Console** e rode:
+
+```js
+await Conversas.entrar()
+```
+
+Deve aparecer o seu nome e o seu papel. Se aparecer um erro:
+
+| Mensagem | O que fazer |
+|---|---|
+| `As conversas ainda não foram configuradas no config.php.` | Refaça o passo 2; o segredo tem pelo menos 32 caracteres |
+| `Passe inválido.` | `CONVERSAS_SEGREDO` e `CRM_SEGREDO` estão diferentes |
+| `Passe vencido...` | O relógio de um dos servidores está errado |
+| `O login pelo CRM não está configurado neste servidor.` | Falta `CRM_SEGREDO` no Easypanel; depois de pôr, clique em **Deploy** |
+| `Troque a senha provisória antes de abrir as conversas.` | Troque a senha desse usuário no CRM |
+| `Failed to fetch` ou aviso de CORS | `CRM_ORIGENS` precisa ser exatamente `https://crm.jaeducacao.com.br`, e as conversas precisam estar no ar |
+| `Ação desconhecida.` | O bloco do passo 3 não está no `api.php` |
+| `Conversas is not defined` | A página não carregou o `conversas.js` (passos 4 e 5) |
+| Entra, mas depois tudo responde 401 | O navegador não guardou o login: confira se os dois endereços usam HTTPS |
 
 ## Usar na tela
 
