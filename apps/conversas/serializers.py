@@ -89,14 +89,22 @@ class ConversaSerializer(serializers.ModelSerializer):
     dono = serializers.SerializerMethodField()
     canal = serializers.SerializerMethodField()
     previa = serializers.SerializerMethodField()
+    # De quem foi a última mensagem ("entrada" ou "saida"): a tela do CRM separa quem precisa de resposta.
+    previa_direcao = serializers.CharField(read_only=True, default=None)
     etiquetas = EtiquetaSerializer(many=True)
+    somente_leitura = serializers.SerializerMethodField()
 
     class Meta:
         model = Conversa
         fields = [
             "id", "contato", "dono", "canal", "arquivada", "nao_lidas", "ultima_mensagem_em", "previa",
-            "etiquetas",
+            "previa_direcao", "etiquetas", "somente_leitura",
         ]  # fmt: skip
+
+    def get_somente_leitura(self, c):
+        """Conversa de um lead que a pessoa cuida, mas atendida por outra: dá para ler, não para responder."""
+        usuario = getattr(self.context.get("request"), "user", None)
+        return bool(usuario) and not c.editavel_por(usuario)
 
     def get_contato(self, c):
         return {

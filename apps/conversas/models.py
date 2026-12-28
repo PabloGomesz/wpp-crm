@@ -8,12 +8,28 @@ from django.db.models.functions import Lower
 from django.utils import timezone
 
 
+def _do_atendente(usuario):
+    """As conversas que o atendente atende: as suas e as sem dono que chegaram no seu número."""
+    return Q(dono=usuario) | Q(dono=None, canal__atendente=usuario)
+
+
 class ConversaQuerySet(models.QuerySet):
     def visiveis_para(self, usuario):
-        """Gestor vê tudo. Atendente vê as suas e as sem dono que chegaram no seu número."""
+        """Gestor vê tudo. Atendente vê as que atende e, só para ler, as dos leads que cuida no CRM
+        (pré-venda, closer ou CS), para ter o contexto do que já foi conversado com o lead."""
         if usuario.eh_gestor:
             return self
-        return self.filter(Q(dono=usuario) | Q(dono=None, canal__atendente=usuario))
+        regra = _do_atendente(usuario)
+        leads = getattr(usuario, "crm_leads", ())
+        if leads:
+            regra |= Q(contato__crm_lead_id__in=leads)
+        return self.filter(regra)
+
+    def editaveis_para(self, usuario):
+        """Onde a pessoa pode responder, etiquetar, arquivar e marcar como lida."""
+        if usuario.eh_gestor:
+            return self
+        return self.filter(_do_atendente(usuario))
 
     def tocar(self):
         """Avisa as telas abertas de que algo mudou nestas conversas."""
@@ -67,6 +83,11 @@ class Conversa(models.Model):
 
     def tocar(self):
         Conversa.objects.filter(pk=self.pk).tocar()
+
+    def editavel_por(self, usuario):
+        return usuario.eh_gestor or self.dono_id == usuario.id or (
+            self.dono_id is None and self.canal.atendente_id == usuario.id
+        )
 
 
 def caminho_arquivo(mensagem, nome):

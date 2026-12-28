@@ -92,6 +92,20 @@ tela já grava. Se for diferente, o CRM não percebe que o lead já existe.
 | Papel no CRM | Nas conversas |
 |---|---|
 | `admin`, `lider` | Gestor: vê todas |
-| `sdr`, `closer`, `cs`, `financeiro` | Atendente: vê só as suas |
+| `sdr`, `closer`, `cs`, `financeiro` | Atendente: responde só as suas e lê as dos leads que cuida |
+
+O histórico de um lead, com as conversas de todos os atendentes:
+
+```js
+const h = await Conversas.api(`conversas/?lead=${lead.id}`);  // h.results
+// somente_leitura: true → esconda o campo de resposta, as etiquetas e o botão de arquivar
+```
+
+Só entram as conversas ligadas ao lead (`Conversas.criarLead` faz essa ligação). Cuida do lead quem tem o nome,
+igual ao do cadastro de usuários, em um dos campos listados em `$campos`, no começo do bloco do `api.php`.
+Se o nome do usuário mudar no CRM, os leads antigos continuam com o nome anterior e deixam de contar. Se dois
+usuários tiverem o mesmo nome, nenhum dos dois recebe essa leitura.
+
+Um lead novo passa a valer na próxima entrada: chame `Conversas.entrar()` para atualizar na hora.
 
 Quem for desativado ou mudar de papel no CRM perde o acesso antigo em até 30 minutos.

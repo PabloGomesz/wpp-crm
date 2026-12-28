@@ -50,6 +50,7 @@ Usa a sessão do Django. `POST`, `PUT`, `PATCH` e `DELETE` exigem o cabeçalho `
 | `GET /api/canais/meu/` | Status do meu número e QR code |
 | `POST /api/canais/meu/conectar/`, `.../desconectar/` | Vincular ou desvincular |
 | `GET /api/conversas/?filtro=&busca=&etiqueta=<id>&page=` | `todas`, `nao_lidas`, `minhas`, `sem_dono`, `arquivadas` |
+| `GET /api/conversas/?lead=<id no CRM>` | Todas as conversas do lead, arquivadas também, inclusive as que a pessoa só pode ler (veja abaixo) |
 | `POST /api/conversas/` | `{"telefone", "nome"}` abre conversa nova |
 | `PATCH /api/conversas/<id>/` | `{"arquivada", "dono", "crm_lead_id"}` (dono: só gestor) |
 | `GET /api/conversas/<id>/mensagens/?antes_de=<id>` | 50 por vez, da mais recente para trás |
@@ -68,7 +69,14 @@ Usa a sessão do Django. `POST`, `PUT`, `PATCH` e `DELETE` exigem o cabeçalho `
 
 O navegador pede ao CRM um passe assinado que vale 1 minuto e o troca em `POST /api/entrar/` por uma sessão
 de 30 minutos. `admin` e `lider` entram como gestor; os outros papéis, como atendente. O usuário é criado no
-primeiro acesso. Sem sessão a API responde 401; sem permissão, 403. Instalação em
+primeiro acesso. Sem sessão a API responde 401; sem permissão, 403.
+
+O passe pode trazer `leads`, a lista dos IDs dos leads que a pessoa cuida no CRM (pré-venda, closer ou CS).
+Ela passa a **ler** as conversas desses leads atendidas por outra pessoa, para ter o contexto, mas não
+responde, não etiqueta, não arquiva e não zera as não lidas delas (403). Essas conversas aparecem só em
+`?lead=`, com `somente_leitura: true`; a lista de atendimento continua só com as que a pessoa atende. A lista
+vale até a sessão vencer: a tela pede outro passe (`Conversas.entrar()`) para atualizar. Cada conversa traz também
+`previa_direcao` (`entrada` ou `saida`), de quem foi a última mensagem. Instalação em
 [integracao_php/LEIA-ME.md](integracao_php/LEIA-ME.md).
 
 ### Tempo real

@@ -17,6 +17,7 @@ from .models import Usuario
 
 GESTORES = {"admin", "lider"}
 FOLGA = 60  # segundos de diferença tolerada entre os relógios dos dois servidores
+MAXIMO_LEADS = 5000
 
 
 class PasseInvalido(Exception):
@@ -40,7 +41,15 @@ def abrir(passe):
     agora = time.time()
     if dados.get("para") != "conversas" or not agora - FOLGA < expira < agora + 60 + FOLGA:
         raise PasseInvalido("Passe vencido. Se continuar, confira o relógio dos servidores.")
-    return {"crm_id": crm_id, "nome": nome, "email": email, "papel": papel}
+    return {"crm_id": crm_id, "nome": nome, "email": email, "papel": papel, "leads": _leads(dados.get("leads", []))}
+
+
+def _leads(valor):
+    """IDs dos leads que a pessoa cuida no CRM. Dão acesso, só de leitura, às conversas desses leads."""
+    if not isinstance(valor, list) or len(valor) > MAXIMO_LEADS:
+        raise PasseInvalido("Passe inválido.")
+    ids = {str(v) for v in valor if isinstance(v, (int, str)) and not isinstance(v, bool)}
+    return sorted(i for i in ids if i.isdecimal() and len(i) <= 64)
 
 
 def usuario_do_passe(passe):
@@ -57,4 +66,5 @@ def usuario_do_passe(passe):
     usuario.email = dados["email"][:254]
     usuario.papel = Usuario.Papel.GESTOR if dados["papel"] in GESTORES else Usuario.Papel.ATENDENTE
     usuario.save(update_fields=["first_name", "last_name", "email", "papel"])
+    usuario.crm_leads = tuple(dados["leads"])
     return usuario

@@ -28,6 +28,8 @@ def entrar(request):
         return Response({"erro": str(e)}, status=403)
     login(request._request, usuario, backend="django.contrib.auth.backends.ModelBackend")
     request._request.session.set_expiry(settings.CRM_SESSAO_SEGUNDOS)
+    # Os leads que a pessoa cuida valem até a sessão vencer; a tela pede outro passe para atualizar.
+    request._request.session["crm_leads"] = list(usuario.crm_leads)
     # A tela está em outro endereço e não consegue ler o cookie: recebe o valor aqui.
     return Response({"usuario": resumo(usuario), "csrf": get_token(request._request)})
 
