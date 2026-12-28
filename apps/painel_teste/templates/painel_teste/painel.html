@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel de testes</title>
+<style>
+*{box-sizing:border-box}
+body{font:15px system-ui,sans-serif;margin:0;height:100vh;display:grid;grid-template-rows:auto auto 1fr;background:#f3f0ee;color:#1d1717}
+header{background:#1a0507;color:#fff;border-bottom:3px solid #e60023;padding:10px 16px;display:flex;gap:12px;align-items:center}
+header form{margin-left:auto}
+main{display:grid;grid-template-columns:300px 1fr 280px;gap:1px;background:#ddd;min-height:0}
+section{background:#fff;min-height:0;min-width:0;display:flex;flex-direction:column}
+.caixa{padding:12px;border-bottom:1px solid #eee}
+input,textarea,select{font:inherit;padding:8px;border:1px solid #aaa;border-radius:8px;width:100%}
+button{font:inherit;font-weight:600;padding:8px 14px;border-radius:20px;border:1px solid #bbb;background:#fff;cursor:pointer}
+button.p{background:#d9001f;border-color:#d9001f;color:#fff}
+button:disabled{opacity:.5;cursor:default}
+#lista{overflow:auto;flex:1}
+#lista button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #eee;border-radius:0;font-weight:400;padding:12px}
+#lista button[aria-current=true]{background:#fdeaec}
+.previa{color:#666;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.n{float:right;background:#d9001f;color:#fff;border-radius:10px;padding:0 7px;font-size:12px}
+#msgs{flex:1;overflow:auto;padding:16px;background:#f3f0ee;display:flex;flex-direction:column;gap:8px}
+.m{max-width:75%;padding:8px 12px;border-radius:12px;background:#fff;white-space:pre-wrap;overflow-wrap:anywhere;align-self:flex-start}
+.m.saida{align-self:flex-end;background:#fbdfe2}
+.m small{display:block;color:#666;font-size:12px;margin-top:3px}.erro{color:#a00016}
+#enviar{display:flex;gap:8px;padding:12px}#enviar textarea{resize:none;height:44px}
+#qr{width:100%;display:block}
+#aviso{color:#a00016;margin:8px 0 0;font-size:14px}
+.m img,.m video{display:block;max-width:100%;max-height:260px;border-radius:8px}.m img.sticker{max-height:130px}.m audio{display:block;width:260px;max-width:100%}
+.foto{display:block;padding:0;border:0;border-radius:8px;background:none}
+.doc{display:block}.doc a{margin-right:10px}
+dialog{border:0;border-radius:16px;padding:20px;width:min(460px,92vw);max-height:92vh}
+dialog::backdrop{background:#000a}
+dialog .acoes{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;align-items:center}
+#previa{margin:12px 0;overflow-wrap:anywhere}#previa img,#previa video{display:block;max-width:100%;max-height:45vh;margin:auto;border-radius:8px}#previa audio{width:100%}
+#visor{width:fit-content;min-width:260px;max-width:94vw}#visor img{display:block;max-width:100%;max-height:78vh;margin:auto}
+#quedas{background:#7a0014;color:#fff}#quedas p{margin:0;padding:10px 16px}#numeros{list-style:none;padding:0;margin:8px 0 0}#numeros li{padding:8px 0;border-top:1px solid #eee}#numeros small{display:block;color:#666}
+.citacao{display:block;width:100%;text-align:left;font-weight:400;font-size:13px;border:0;border-left:3px solid #d9001f;border-radius:4px;background:#0000000d;padding:6px 8px;margin-bottom:6px;overflow:hidden;text-overflow:ellipsis;max-height:54px}
+.reacoes{display:inline-block;background:#fff;border:1px solid #ddd;border-radius:12px;padding:1px 8px;margin-top:4px}
+.apagada .conteudo{opacity:.55;text-decoration:line-through}
+.responder{font-size:12px;padding:2px 8px;margin-top:4px}
+#citando{display:flex;gap:8px;align-items:center;padding:8px 12px 0}#citando .citacao{margin:0}
+#vivo{font-size:13px;opacity:.85}
+.avatar{flex:none;width:40px;height:40px;border-radius:50%;overflow:hidden;background:#7a0014;color:#fff;display:grid;place-items:center;font-weight:700}.avatar img{width:100%;height:100%;object-fit:cover;display:block}
+button.avatar{padding:0;border:0}
+#lista button{display:flex;gap:10px;align-items:center}#lista .dados{flex:1;min-width:0}
+#topo{display:flex;gap:10px;align-items:center}#topo #titulo{flex:1}
+.chips{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}.chips:empty{display:none}.chip{border-radius:10px;padding:1px 8px;font-size:12px;font-weight:600}
+#topo .meio{flex:1;min-width:0}
+#opcoes{list-style:none;padding:0;margin:12px 0;max-height:45vh;overflow:auto}#opcoes li{display:flex;gap:8px;align-items:center;padding:8px 0;border-top:1px solid #eee}#opcoes label{flex:1;min-width:0;display:flex;gap:8px;align-items:center;overflow-wrap:anywhere}#opcoes input[type=checkbox]{width:20px;height:20px;flex:none}
+#nova-etiqueta{display:flex;gap:8px;align-items:center}#nova-etiqueta input[type=color]{width:48px;height:40px;padding:2px;flex:none}
+[hidden]{display:none!important}
+@media(max-width:850px){body{height:auto}main{grid-template-columns:1fr}#canal{order:-1}#msgs{height:50vh}#lista{max-height:35vh}}
+</style>
+</head>
+<body>
+<header><strong>Painel de testes</strong><span id="eu"></span><span id="vivo" role="status"></span>
+<form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>Sair</button></form></header>
+<div id="quedas" role="alert"></div>
+<main>
+<section aria-label="Conversas">
+  <div class="caixa"><input id="busca" type="search" placeholder="Buscar nome ou número" aria-label="Buscar">
+  <select id="filtro" aria-label="Filtro" style="margin-top:8px">
+    <option value="todas">Todas</option><option value="nao_lidas">Não lidas</option><option value="minhas">Minhas</option>
+    <option value="sem_dono">Sem dono</option><option value="arquivadas">Arquivadas</option></select>
+  <select id="filtro-etiqueta" aria-label="Filtrar por etiqueta" style="margin-top:8px"><option value="">Todas as etiquetas</option></select></div>
+  <div id="lista"></div>
+  <form id="nova" class="caixa"><input name="telefone" placeholder="DDD + número" aria-label="Telefone" inputmode="tel" required>
+  <button class="p" style="margin-top:8px">Nova conversa</button></form>
+</section>
+<section aria-label="Mensagens">
+  <div class="caixa" id="topo"><button type="button" class="avatar" id="foto" aria-label="Ampliar foto do contato" hidden></button><div class="meio"><strong id="titulo">Escolha uma conversa</strong><div class="chips" id="chips"></div></div><button type="button" id="etiquetar" hidden>Etiquetas</button> <button id="arquivar" hidden></button></div>
+  <div id="msgs" aria-live="polite"></div>
+  <div id="citando" hidden><div class="citacao" id="citando-texto"></div><button type="button" id="nao-citar" aria-label="Cancelar resposta">✕</button></div>
+  <form id="enviar"><input id="arquivo" type="file" hidden>
+  <button type="button" id="anexar" disabled>Anexar</button><button type="button" id="gravar" disabled>Gravar</button><textarea aria-label="Mensagem" placeholder="Enter envia, Shift+Enter pula linha" maxlength="4096" disabled></textarea>
+  <button class="p" disabled>Enviar</button></form>
+</section>
+<section id="canal" aria-label="Meu número"><div class="caixa">
+  <strong>Meu WhatsApp</strong><p id="estado">Carregando…</p>
+  <img id="qr" alt="QR code para conectar o WhatsApp" hidden>
+  <p id="dica" hidden>No celular: WhatsApp &gt; Aparelhos conectados &gt; Conectar um aparelho.</p>
+  <button id="conectar" class="p" hidden>Conectar</button> <button id="desconectar" hidden>Desconectar</button>
+  <p id="aviso" role="alert"></p>
+</div><div class="caixa" id="equipe" hidden><strong>Números da equipe</strong><ul id="numeros"></ul><small id="disco"></small></div></section>
+</main>
+<dialog id="envio" aria-labelledby="envio-titulo"><form method="dialog">
+  <strong id="envio-titulo">Enviar arquivo</strong><div id="previa"></div>
+  <label id="legenda-caixa">Legenda (opcional)<textarea id="legenda" rows="2" maxlength="1024"></textarea></label>
+  <p id="envio-erro" class="erro" role="alert"></p>
+  <div class="acoes"><button type="button" id="cancelar">Cancelar</button><button class="p" id="confirmar">Enviar</button></div>
+</form></dialog>
+<dialog id="etiquetas" aria-labelledby="etiquetas-titulo">
+  <strong id="etiquetas-titulo">Etiquetas da conversa</strong><ul id="opcoes"></ul>
+  <form id="nova-etiqueta" hidden><input name="nome" placeholder="Nova etiqueta" aria-label="Nome da etiqueta" maxlength="40" required><input name="cor" type="color" value="#d9001f" aria-label="Cor da etiqueta"><button class="p">Criar</button></form>
+  <p id="etiquetas-erro" class="erro" role="alert"></p>
+  <div class="acoes"><button type="button" id="etiquetas-fechar">Fechar</button></div></dialog>
+<dialog id="visor" aria-label="Foto ampliada"><img id="visor-img" alt="Foto ampliada">
+  <div class="acoes"><a id="visor-baixar">Baixar</a><button type="button" id="visor-fechar">Fechar</button></div></dialog>
+<script>
+const $ = id => document.getElementById(id);
+const campo = $('enviar').querySelector('textarea'), botao = $('enviar').querySelector('button.p');
+let atual = null, linhas = new Map(), pedido = 0, citando = null;
+function el(tag, texto, classe){ const e = document.createElement(tag); e.textContent = texto ?? ''; if (classe) e.className = classe; return e; }
+function aviso(t){ $('aviso').textContent = t || ''; }
+async function api(caminho, metodo = 'GET', corpo){
+  const csrf = document.cookie.match(/csrftoken=([^;]+)/)?.[1] || '';
+  const r = await fetch('/api/' + caminho, {method: metodo, headers: {'X-CSRFToken': csrf, ...(corpo instanceof FormData ? {} : {'Content-Type': 'application/json'})}, body: corpo instanceof FormData ? corpo : corpo && JSON.stringify(corpo)});
+  const d = r.status === 204 ? null : await r.json().catch(() => null);
+  if (!r.ok) throw Error(d?.erro || d?.detail || Object.values(d || {}).flat()[0] || 'Erro ' + r.status);
+  return d;
+}
+async function tentar(f){ try { aviso(); await f(); } catch (e) { aviso(e.message); } }
+
+function mostrarCanal(c){
+  $('estado').textContent = c.status_texto + (c.telefone ? ' · ' + c.telefone : '') + (c.erro ? ' · ' + c.erro : '');
+  $('qr').hidden = $('dica').hidden = !c.qr;
+  if (c.qr) $('qr').src = c.qr;
+  $('conectar').hidden = c.status && !['created', 'disconnected', 'failed'].includes(c.status);
+  $('desconectar').hidden = !$('conectar').hidden;
+}
+async function carregarCanal(){ mostrarCanal(await api('canais/meu/')); }
+const hora = d => d ? new Date(d).toLocaleString('pt-BR', {dateStyle: 'short', timeStyle: 'short'}) : 'nunca';
+let ultimasQuedas = '';
+async function carregarEquipe(){
+  const canais = await api('canais/');
+  const quedas = canais.filter(c => c.fora_do_ar).map(c => `O WhatsApp de ${c.atendente}${c.telefone ? ` (${c.telefone})` : ''} está fora do ar desde ${hora(c.caiu_em)}. ${c.erro || c.status_texto}`);
+  if (gestor) {
+    const d = await api('armazenamento/'), gb = n => (n / 1024 ** 3).toLocaleString('pt-BR', {maximumFractionDigits: 1}) + ' GB';
+    if (d.nivel !== 'ok') quedas.push(`${d.nivel === 'critico' ? 'Disco quase cheio' : 'Pouco espaço em disco'}: restam ${gb(d.livre)} de ${gb(d.total)}.${d.nivel === 'critico' ? ' O sistema pode parar de receber mensagens.' : ''}`);
+    $('disco').textContent = `Arquivos das conversas: ${gb(d.arquivos)} · Disco livre: ${gb(d.livre)} de ${gb(d.total)}`;
+  }
+  // Só mexe quando muda, para o leitor de tela não repetir o aviso.
+  if (quedas.join() !== ultimasQuedas) { ultimasQuedas = quedas.join(); $('quedas').replaceChildren(...quedas.map(q => el('p', q))); }
+  $('equipe').hidden = !gestor;
+  if (gestor) $('numeros').replaceChildren(...canais.map(c => { const l = el('li', `${c.ativo ? '🟢' : '🔴'} ${c.atendente}${c.telefone ? ' · ' + c.telefone : ''}`);
+    l.append(el('small', `${c.status_texto} · verificado em ${hora(c.verificado_em)}`)); return l; }));
+}
+async function carregarLista(){
+  const p = new URLSearchParams({filtro: $('filtro').value, busca: $('busca').value, etiqueta: $('filtro-etiqueta').value});
+  const d = await api('conversas/?' + p);
+  $('lista').replaceChildren(...d.results.map(c => {
+    if (atual?.id === c.id) { atual = c; mostrarTopo(c); }
+    const b = el('button'), d = el('div', '', 'dados');
+    b.append(pintarAvatar(el('span', '', 'avatar'), c.contato), d);
+    if (c.nao_lidas) d.append(el('span', c.nao_lidas, 'n'));
+    d.append(el('strong', c.contato.nome), el('div', c.previa, 'previa'), el('small', 'Dono: ' + (c.dono?.nome || 'sem dono')), pintarChips(el('div', '', 'chips'), c.etiquetas));
+    b.setAttribute('aria-current', atual?.id === c.id);
+    b.onclick = () => tentar(() => abrir(c));
+    return b;
+  }));
+  if (!d.results.length) $('lista').append(el('p', 'Nenhuma conversa aqui.', 'caixa'));
+}
+function pintarAvatar(caixa, contato){
+  const inicial = [...contato.nome].find(x => /\p{L}/u.test(x))?.toUpperCase() || '#';
+  if (contato.foto) { const i = el('img'); i.alt = ''; i.onerror = () => caixa.replaceChildren(inicial); i.src = contato.foto; caixa.replaceChildren(i); }
+  else caixa.replaceChildren(inicial);
+  return caixa;
+}
+function pintarChips(caixa, etiquetas){ caixa.replaceChildren(...etiquetas.map(criarChip)); return caixa; }
+function criarChip(e){
+  const s = el('span', e.nome, 'chip'), [r, g, b] = [1, 3, 5].map(i => parseInt(e.cor.slice(i, i + 2), 16));
+  s.style.background = e.cor; s.style.color = r * .299 + g * .587 + b * .114 > 140 ? '#111' : '#fff';
+  return s;
+}
+let etiquetas = [];
+async function carregarEtiquetas(){
+  etiquetas = await api('etiquetas/');
+  const f = $('filtro-etiqueta'), antes = f.value;
+  f.replaceChildren(new Option('Todas as etiquetas', ''), ...etiquetas.map(e => new Option(`${e.nome} (${e.conversas})`, e.id)));
+  f.value = etiquetas.some(e => e.id == antes) ? antes : '';
+}
+function pintarOpcoes(){
+  const marcadas = new Set(atual.etiquetas.map(e => e.id));
+  $('nova-etiqueta').hidden = !gestor;
+  $('opcoes').replaceChildren(...etiquetas.map(e => {
+    const l = el('li'), r = el('label'), m = el('input'); m.type = 'checkbox'; m.checked = marcadas.has(e.id); m.dataset.id = e.id;
+    m.onchange = () => mudarEtiquetas(() => api(`conversas/${atual.id}/etiquetas/${e.id}/`, m.checked ? 'PUT' : 'DELETE'), e.id);
+    r.append(m, criarChip(e)); l.append(r);
+    if (gestor) {
+      const cor = el('input'), nome = el('button', 'Renomear'), x = el('button', 'Excluir');
+      cor.type = 'color'; cor.value = e.cor; cor.style.cssText = 'width:40px;height:32px;padding:2px;flex:none'; cor.setAttribute('aria-label', 'Cor de ' + e.nome);
+      cor.onchange = () => mudarEtiquetas(() => api(`etiquetas/${e.id}/`, 'PATCH', {cor: cor.value}));
+      nome.onclick = () => { const n = prompt('Novo nome da etiqueta', e.nome); if (n?.trim()) mudarEtiquetas(() => api(`etiquetas/${e.id}/`, 'PATCH', {nome: n})); };
+      x.onclick = () => { if (confirm(`Excluir "${e.nome}"? Ela sai de ${e.conversas} conversa(s).`)) mudarEtiquetas(() => api(`etiquetas/${e.id}/`, 'DELETE')); };
+      nome.type = x.type = 'button'; l.append(cor, nome, x);
+    }
+    return l;
+  }));
+  if (!etiquetas.length) $('opcoes').append(el('li', gestor ? 'Crie a primeira etiqueta abaixo.' : 'O gestor ainda não criou etiquetas.'));
+}
+async function mudarEtiquetas(f, foco){
+  $('etiquetas-erro').textContent = '';
+  try { await f(); } catch (e) { $('etiquetas-erro').textContent = e.message; }
+  try { atual = await api(`conversas/${atual.id}/`); mostrarTopo(atual); await carregarEtiquetas(); await carregarLista(); } catch (e) { $('etiquetas-erro').textContent = e.message; }
+  pintarOpcoes();
+  if (foco) $('opcoes').querySelector(`[data-id="${foco}"]`)?.focus();
+}
+$('etiquetar').onclick = () => tentar(async () => { await carregarEtiquetas(); $('etiquetas-erro').textContent = ''; pintarOpcoes(); $('etiquetas').showModal(); });
+$('etiquetas-fechar').onclick = () => $('etiquetas').close();
+$('nova-etiqueta').onsubmit = e => { e.preventDefault(); const f = e.target;
+  mudarEtiquetas(async () => { const n = await api('etiquetas/', 'POST', {nome: f.nome.value, cor: f.cor.value}); f.nome.value = ''; await api(`conversas/${atual.id}/etiquetas/${n.id}/`, 'PUT'); }); };
+function mostrarTopo(c){
+  pintarChips($('chips'), c.etiquetas); $('etiquetar').hidden = false;
+  $('titulo').textContent = c.contato.nome + (c.contato.telefone ? ' · ' + c.contato.telefone : '');
+  const chave = c.contato.id + c.contato.nome + c.contato.foto, f = $('foto');
+  if (f.chave === chave) return;
+  f.chave = chave; f.hidden = false; f.disabled = !c.contato.foto; pintarAvatar(f, c.contato);
+  f.onclick = () => { $('visor-img').src = $('visor-baixar').href = c.contato.foto; $('visor-baixar').download = 'foto.jpg'; $('visor').showModal(); };
+}
+async function abrir(c){
+  if (atual?.id !== c.id) { pararGravacao(true); citar(null); }
+  atual = c; linhas = new Map(); $('msgs').replaceChildren();
+  mostrarTopo(c);
+  $('arquivar').hidden = false; $('arquivar').textContent = c.arquivada ? 'Desarquivar' : 'Arquivar';
+  campo.disabled = botao.disabled = $('anexar').disabled = $('gravar').disabled = false; campo.focus();
+  await carregarMensagens(); await carregarLista();
+}
+async function carregarMensagens(){
+  if (!atual) return;
+  const vez = ++pedido, id = atual.id, d = await api(`conversas/${id}/mensagens/`);
+  if (atual.id !== id || vez !== pedido) return; // já há uma resposta mais nova a caminho
+  // Reaproveita o que já está na tela, para não interromper um áudio tocando.
+  const caixa = $('msgs'), novas = d.mensagens.some(m => !linhas.has(m.id));
+  // Refaz a linha se o arquivo ou a citação mudou, por exemplo ao ser apagada.
+  const vistas = new Map(d.mensagens.map(m => { const l = linhas.get(m.id); return [m.id, l?.chave === chaveDaLinha(m) ? l : criarLinha(m)]; }));
+  if (citando && d.mensagens.some(m => m.id === citando.id && m.apagada)) citar(null);
+  for (const [chave, l] of linhas) if (vistas.get(chave) !== l) l.remove();
+  linhas = vistas;
+  d.mensagens.forEach((m, i) => {
+    const l = vistas.get(m.id), origem = m.direcao === 'saida' ? ` · ${m.autor || 'pelo celular'} · ${m.status}` : '';
+    l.rodape.textContent = new Date(m.enviada_em).toLocaleString('pt-BR') + origem;
+    pintar(l, m);
+    l.erro.textContent = m.erro; l.erro.hidden = !m.erro;
+    if (caixa.children[i] !== l) caixa.insertBefore(l, caixa.children[i] || null);
+  });
+  if (!novas) return;
+  caixa.scrollTop = caixa.scrollHeight;
+  await api(`conversas/${id}/lida/`, 'POST');
+}
+const chaveDaLinha = m => JSON.stringify([m.citada, !m.arquivo]);
+function criarLinha(m){
+  const l = el('div', '', 'm ' + m.direcao); l.chave = chaveDaLinha(m);
+  if (m.citada) {
+    const q = el('button', m.citada.texto, 'citacao'); q.type = 'button';
+    q.onclick = () => linhas.get(m.citada.id)?.scrollIntoView({block: 'center', behavior: 'smooth'});
+    l.append(q);
+  }
+  const conteudo = el('div', '', 'conteudo');
+  if (m.arquivo) conteudo.append(criarArquivo(m)); else if (m.rotulo) conteudo.append(el('em', m.rotulo + (m.arquivo_expirado ? ' (arquivo antigo, já apagado)' : '')));
+  conteudo.append(l.texto = el('div'));
+  l.append(conteudo, l.marca = el('small'), l.reacoes = el('div', '', 'reacoes'), l.rodape = el('small'), l.erro = el('small', '', 'erro'), l.responder = el('button', 'Responder', 'responder'));
+  l.responder.type = 'button';
+  return l;
+}
+// O que pode mudar depois que a mensagem já está na tela.
+function pintar(l, m){
+  l.texto.textContent = m.texto;
+  l.classList.toggle('apagada', m.apagada);
+  l.marca.textContent = m.apagada ? '🚫 Mensagem apagada' + (gestor ? ' (só o gestor vê o conteúdo)' : '') : m.editada ? `✏️ Editada. Antes: ${m.texto_original || '(sem texto)'}` : '';
+  l.reacoes.textContent = m.reacoes.join(' '); l.reacoes.hidden = !m.reacoes.length;
+  l.responder.hidden = m.apagada || ['pendente', 'falhou'].includes(m.status);
+  l.responder.onclick = () => citar(m);
+}
+function citar(m){
+  citando = m; $('citando').hidden = !m;
+  $('citando-texto').textContent = m ? 'Respondendo: ' + (m.texto || m.rotulo) : '';
+  if (m) campo.focus();
+}
+$('nao-citar').onclick = () => { citar(null); campo.focus(); };
+function criarArquivo(m){
+  const a = m.arquivo, tag = {image: 'img', sticker: 'img', video: 'video', audio: 'audio', voice: 'audio'}[m.tipo];
+  if (!tag) {
+    const d = el('div', `${a.nome || m.rotulo}${a.tamanho ? ` (${Math.ceil(a.tamanho / 1024)} KB)` : ''}`, 'doc'), links = el('div');
+    if (a.mimetype === 'application/pdf') { const v = el('a', 'Abrir'); v.href = a.url; v.target = '_blank'; v.rel = 'noopener'; links.append(v); }
+    const k = el('a', 'Baixar'); k.href = a.url + '?baixar=1'; links.append(k); d.append(links);
+    return d;
+  }
+  const e = el(tag, '', m.tipo);
+  if (tag === 'img') { e.alt = m.rotulo; e.onload = () => { const c = $('msgs'); if (c.scrollHeight - c.scrollTop - c.clientHeight < 320) c.scrollTop = c.scrollHeight; }; }
+  else { e.controls = true; e.preload = 'metadata'; e.setAttribute('aria-label', m.rotulo); }
+  let caixa = e;
+  if (m.tipo === 'image') {
+    caixa = el('button', '', 'foto'); caixa.type = 'button'; caixa.setAttribute('aria-label', 'Ampliar foto'); caixa.append(e);
+    caixa.onclick = () => { $('visor-img').src = a.url; $('visor-baixar').href = a.url + '?baixar=1'; $('visor-baixar').removeAttribute('download'); $('visor').showModal(); };
+  }
+  e.onerror = () => caixa.replaceWith(el('em', m.rotulo + ' indisponível'));
+  e.src = a.url;
+  return caixa;
+}
+async function enviarArquivo(conversa, arquivo, voz, legenda = ''){
+  const f = new FormData(); f.append('arquivo', arquivo, arquivo.name || 'gravacao'); f.append('voz', voz); f.append('texto', legenda);
+  if (citando) f.append('citada', citando.id);
+  $('anexar').disabled = $('gravar').disabled = true;
+  try { await api(`conversas/${conversa.id}/arquivos/`, 'POST', f); citar(null); await carregarMensagens(); await carregarLista(); }
+  finally { $('anexar').disabled = $('gravar').disabled = false; }
+}
+// Prévia com legenda, antes de enviar.
+let anexo = null;
+function preparar(arquivo){
+  if (arquivo.size > 16 * 1024 * 1024) return aviso('O arquivo pode ter no máximo 16 MB.');
+  const tipo = arquivo.type.split('/')[0], tag = {image: 'img', video: 'video', audio: 'audio'}[tipo];
+  anexo = {arquivo, conversa: atual, url: URL.createObjectURL(arquivo)};
+  $('previa').replaceChildren();
+  if (tag) { const e = el(tag); if (tag === 'img') e.alt = 'Prévia'; else e.controls = true; e.onerror = () => e.remove(); e.src = anexo.url; $('previa').append(e); }
+  $('previa').append(el('div', `${arquivo.name} (${Math.ceil(arquivo.size / 1024)} KB)`));
+  $('legenda-caixa').hidden = tipo === 'audio';
+  // Aproveita o que já estava digitado na conversa.
+  $('legenda').value = tipo === 'audio' ? '' : campo.value.slice(0, 1024);
+  $('envio-erro').textContent = '';
+  $('envio').showModal(); (tipo === 'audio' ? $('confirmar') : $('legenda')).focus();
+}
+$('envio').onclose = () => { URL.revokeObjectURL(anexo?.url); anexo = null; $('previa').replaceChildren(); };
+$('envio').oncancel = e => { if ($('confirmar').disabled) e.preventDefault(); };
+$('cancelar').onclick = () => $('envio').close();
+$('legenda').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('confirmar').click(); } };
+$('confirmar').onclick = async e => {
+  e.preventDefault();
+  if (!anexo || $('confirmar').disabled) return;
+  const legenda = $('legenda').value;
+  $('confirmar').disabled = $('cancelar').disabled = true; $('confirmar').textContent = 'Enviando…'; $('envio-erro').textContent = '';
+  try { await enviarArquivo(anexo.conversa, anexo.arquivo, false, legenda); if (legenda && legenda === campo.value) campo.value = ''; $('envio').close(); }
+  catch (erro) { $('envio-erro').textContent = erro.message; }
+  finally { $('confirmar').disabled = $('cancelar').disabled = false; $('confirmar').textContent = 'Enviar'; }
+};
+$('anexar').onclick = () => $('arquivo').click();
+$('arquivo').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) preparar(f); };
+campo.onpaste = e => { const f = e.clipboardData.files[0]; if (f) { e.preventDefault(); preparar(f); } };
+$('visor-fechar').onclick = () => $('visor').close();
+$('visor').onclick = e => { if (e.target === $('visor')) $('visor').close(); };
+$('visor').onclose = () => $('visor-img').removeAttribute('src');
+let gravador = null;
+function pararGravacao(descartar){ if (gravador) { gravador.descartar = descartar; gravador.stop(); } }
+$('gravar').onclick = () => gravador ? pararGravacao(false) : tentar(async () => {
+  const som = await navigator.mediaDevices.getUserMedia({audio: true}).catch(() => { throw Error('Permita o uso do microfone para gravar.'); });
+  const conversa = atual, partes = [], g = gravador = new MediaRecorder(som);
+  g.ondataavailable = e => partes.push(e.data);
+  g.onstop = () => { gravador = null; $('gravar').textContent = 'Gravar'; som.getTracks().forEach(t => t.stop());
+    if (!g.descartar) tentar(() => enviarArquivo(conversa, new Blob(partes, {type: g.mimeType}), true)); };
+  g.start(); $('gravar').textContent = 'Parar e enviar';
+});
+$('enviar').onsubmit = e => { e.preventDefault(); const texto = campo.value; if (!atual || !texto.trim() || botao.disabled) return;
+  botao.disabled = true;
+  tentar(async () => { await api(`conversas/${atual.id}/mensagens/`, 'POST', {texto, citada: citando?.id ?? null}); campo.value = ''; citar(null); await carregarMensagens(); await carregarLista(); })
+    .finally(() => { botao.disabled = false; }); };
+campo.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('enviar').requestSubmit(); } };
+$('nova').onsubmit = e => { e.preventDefault(); const f = e.target; tentar(async () => { await abrir(await api('conversas/', 'POST', {telefone: f.telefone.value})); f.reset(); }); };
+$('arquivar').onclick = () => tentar(async () => { await abrir(await api(`conversas/${atual.id}/`, 'PATCH', {arquivada: !atual.arquivada})); });
+$('conectar').onclick = () => tentar(async () => { $('conectar').disabled = true; try { mostrarCanal(await api('canais/meu/conectar/', 'POST')); } finally { $('conectar').disabled = false; } });
+$('desconectar').onclick = () => { if (confirm('Desconectar este número do CRM?')) tentar(async () => mostrarCanal(await api('canais/meu/desconectar/', 'POST'))); };
+$('filtro').onchange = $('filtro-etiqueta').onchange = $('busca').oninput = () => tentar(carregarLista);
+
+let falhaCiclo = false, gestor = false;
+async function atualizar(...tarefas){
+  try { await Promise.all(tarefas.map(t => t())); if (falhaCiclo) { aviso(); falhaCiclo = false; } }
+  catch (e) { falhaCiclo = true; aviso(e.message); $('conectar').hidden = false; }
+}
+const tudo = () => atualizar(carregarCanal, carregarEquipe, carregarEtiquetas, carregarLista, carregarMensagens);
+let avisos = null;
+function ligarTempoReal(){
+  avisos = new EventSource('/api/eventos/');
+  avisos.addEventListener('ola', () => { $('vivo').textContent = '🟢 Tempo real'; tudo(); });
+  avisos.addEventListener('conversas', e => {
+    const minha = atual && JSON.parse(e.data).ids.includes(atual.id);
+    atualizar(carregarLista, carregarEtiquetas, ...(minha ? [carregarMensagens] : []));
+  });
+  avisos.addEventListener('canais', () => atualizar(carregarCanal, carregarEquipe));
+  avisos.onerror = () => { $('vivo').textContent = '🟠 Reconectando…'; };
+}
+// Reserva: devagar com o tempo real ligado, rápido sem ele. O QR code troca sem aviso.
+let segundos = 0;
+setInterval(() => {
+  segundos += 3;
+  if (avisos.readyState === EventSource.CLOSED && segundos % 15 === 0) ligarTempoReal();
+  if (avisos.readyState !== EventSource.OPEN || segundos % 30 === 0) tudo();
+  else if (!$('qr').hidden) atualizar(carregarCanal);
+}, 3000);
+ligarTempoReal();
+api('eu/').then(u => { gestor = u.papel === 'gestor'; $('eu').textContent = `${u.nome} (${u.papel})`; if (gestor) atualizar(carregarEquipe); });
+</script>
+</body>
+</html>

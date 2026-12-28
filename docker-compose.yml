@@ -1,0 +1,68 @@
+# Uso na VPS, pelo Easypanel (veja INSTALACAO.md). Nenhuma porta é aberta no servidor: o Easypanel publica o
+# conversas-web na porta 8000. O prefixo evita confusão com serviços de outros projetos na mesma rede.
+services:
+  conversas-db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:?defina no .env}
+      POSTGRES_USER: ${DB_USER:?defina no .env}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?defina no .env}
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      retries: 12
+
+  conversas-web:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DB_HOST: conversas-db
+      DB_PORT: "5432"
+      OPENWA_URL: http://conversas-openwa:2785
+      WEBHOOK_BASE_URL: http://conversas-web:8000
+    volumes: [midia:/app/midia]
+    expose: ["8000"]
+    depends_on:
+      conversas-db: { condition: service_healthy }
+
+  conversas-verificador:
+    build: .
+    restart: unless-stopped
+    command: python manage.py verificar_canais --continuo
+    env_file: .env
+    environment:
+      DB_HOST: conversas-db
+      DB_PORT: "5432"
+      OPENWA_URL: http://conversas-openwa:2785
+      WEBHOOK_BASE_URL: http://conversas-web:8000 # igual ao do web: ele confere o webhook
+    volumes: [midia:/app/midia] # também apaga os arquivos antigos
+    depends_on: [conversas-web, conversas-openwa]
+
+  conversas-openwa:
+    image: ghcr.io/rmyndharis/openwa:0.42.0 # versão fixa: leia as notas antes de trocar
+    restart: unless-stopped
+    stop_grace_period: 90s
+    environment:
+      NODE_ENV: production
+      ENGINE_TYPE: baileys
+      API_MASTER_KEY: ${OPENWA_API_KEY:?defina no .env}
+      AUTO_START_SESSIONS: "true"
+      RESOLVE_LID_TO_PHONE: "true"
+      SSRF_ALLOWED_HOSTS: conversas-web
+      WEBHOOK_MEDIA_INLINE_MAX_BYTES: "0"
+      # O limite padrão (1.000 por hora) é para uso público; aqui só o Django chama o OpenWA.
+      RATE_LIMIT_SHORT_LIMIT: "50"
+      RATE_LIMIT_MEDIUM_LIMIT: "1000"
+      RATE_LIMIT_LONG_LIMIT: "20000"
+      MESSAGE_RETENTION_DAYS: "30" # o Django guarda a cópia definitiva
+      WEBHOOK_FAILURE_PAYLOAD_RETENTION_HOURS: "72"
+    volumes: [openwa:/app/data]
+    mem_limit: 2g
+
+volumes:
+  db:
+  midia:
+  openwa:

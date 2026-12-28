@@ -1,0 +1,8 @@
+.venv
+.env
+.git
+.openwa
+db.sqlite3*
+staticfiles
+**/__pycache__
+midia

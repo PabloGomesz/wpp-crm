@@ -1,0 +1,10 @@
+.venv/
+.env
+.openwa/
+__pycache__/
+*.pyc
+db.sqlite3*
+staticfiles/
+midia/
+# Código do CRM em PHP: fica no repositório dele
+integracao_php/api.php
