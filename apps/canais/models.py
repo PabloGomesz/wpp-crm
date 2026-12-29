@@ -15,8 +15,14 @@ def gerar_segredo():
     return secrets.token_hex(32)
 
 
+class CanalQuerySet(models.QuerySet):
+    def do_usuario(self, usuario):
+        """Os números que a pessoa pode ver: o gestor vê todos; os outros, os liberados para eles."""
+        return self if usuario.eh_gestor else self.filter(acessos=usuario)
+
+
 class Canal(models.Model):
-    """O número de WhatsApp de um atendente (uma sessão no OpenWA)."""
+    """Um número de WhatsApp (uma sessão no OpenWA). O gestor conecta e libera para quem vai atender."""
 
     class Status(models.TextChoices):
         # Mesmos nomes usados pelo OpenWA.
@@ -30,25 +36,32 @@ class Canal(models.Model):
         FALHOU = "failed", "Falhou"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    atendente = models.OneToOneField(
-        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="canal"
-    )
+    nome = models.CharField(max_length=80, blank=True)
+    # Quem vê as conversas deste número. O gestor vê todos os números.
+    acessos = models.ManyToManyField(settings.AUTH_USER_MODEL, blank=True, related_name="canais")
+    # Fora de uso: some da lista, mas as conversas continuam guardadas.
+    arquivado = models.BooleanField(default=False)
     sessao_id = models.CharField(max_length=64, blank=True)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.CRIADO)
     telefone = models.CharField(max_length=20, blank=True)
     ultimo_erro = models.TextField(blank=True)
-    # Ligado quando o número conecta; desligado quando o atendente desconecta de propósito.
+    # Ligado quando o número conecta; desligado quando o gestor desconecta de propósito.
     monitorar = models.BooleanField(default=False)
     caiu_em = models.DateTimeField(null=True, blank=True)
     verificado_em = models.DateTimeField(null=True, blank=True)
     webhook_segredo = models.CharField(max_length=64, default=gerar_segredo, editable=False)
     criado_em = models.DateTimeField(auto_now_add=True)
 
+    objects = CanalQuerySet.as_manager()
+
     class Meta:
         verbose_name_plural = "canais"
 
     def __str__(self):
-        return f"{self.atendente} ({self.telefone or 'sem número'})"
+        return self.nome or self.telefone or "Número sem nome"
+
+    def acessivel_por(self, usuario):
+        return usuario.eh_gestor or self.acessos.filter(pk=usuario.pk).exists()
 
     def mudar_status(self, status, erro="", **campos):
         """Único caminho para trocar o status, para a hora da queda nunca ficar errada."""

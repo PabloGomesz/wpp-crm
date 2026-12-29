@@ -15,15 +15,15 @@ from .models import Canal
 
 class DesconectarTests(TestCase):
     def desconectar(self, status_depois):
-        ana = Usuario.objects.create_user("ana")
-        Canal.objects.create(atendente=ana, sessao_id="s1", status="qr_ready")
+        gestor = Usuario.objects.create_user("gestor", papel="gestor")
+        canal = Canal.objects.create(nome="Ana", sessao_id="s1", status="qr_ready")
         api = APIClient()
-        api.force_authenticate(ana)
+        api.force_authenticate(gestor)
         with (
             patch.object(openwa, "sair_da_sessao", side_effect=openwa.OpenWAErro("sem aparelho", 409)),
             patch.object(openwa, "obter_sessao", return_value={"id": "s1", "status": status_depois}),
         ):
-            return api.post("/api/canais/meu/desconectar/")
+            return api.post(f"/api/canais/{canal.id}/desconectar/")
 
     def test_com_qr_na_tela(self):
         r = self.desconectar("disconnected")
@@ -37,9 +37,8 @@ class VerificacaoTests(TestCase):
     def setUp(self):
         self.ana = Usuario.objects.create_user("ana")
         self.gestor = Usuario.objects.create_user("gestor", papel="gestor")
-        self.canal = Canal.objects.create(
-            atendente=self.ana, sessao_id="s1", status="ready", monitorar=True
-        )
+        self.canal = Canal.objects.create(nome="Ana", sessao_id="s1", status="ready", monitorar=True)
+        self.canal.acessos.add(self.ana)
 
     def verificar(self, minutos=0, **mock):
         with (
@@ -102,11 +101,12 @@ class VerificacaoTests(TestCase):
 
     def test_tela_nao_consulta_o_openwa_toda_hora(self):
         api = APIClient()
-        api.force_authenticate(self.ana)
+        api.force_authenticate(self.gestor)
+        url = f"/api/canais/{self.canal.id}/"
         with patch.object(openwa, "obter_sessao", return_value={"id": "s1", "status": "ready"}) as obter:
             for _ in range(5):
-                self.assertTrue(api.get("/api/canais/meu/").data["ativo"])
+                self.assertTrue(api.get(url).data["ativo"])
             obter.assert_called_once()
         Canal.objects.update(verificado_em=None)
         with patch.object(openwa, "obter_sessao", side_effect=openwa.OpenWALimite("x", 429)):
-            self.assertEqual(api.get("/api/canais/meu/").status_code, 200)
+            self.assertEqual(api.get(url).status_code, 200)

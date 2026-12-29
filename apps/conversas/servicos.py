@@ -65,9 +65,8 @@ def completar_telefone(canal, dados):
 
 @transaction.atomic
 def obter_conversa(canal, contato):
-    Conversa.objects.get_or_create(
-        canal=canal, contato=contato, defaults={"dono_id": canal.atendente_id}
-    )
+    # Toda conversa nova chega sem dono: quem tem o número liberado pega.
+    Conversa.objects.get_or_create(canal=canal, contato=contato)
     return Conversa.objects.select_for_update().get(canal=canal, contato=contato)
 
 
@@ -186,9 +185,25 @@ def reagir(canal, dados):
     mensagem.conversa.tocar()
 
 
-def iniciar_conversa(usuario, telefone, nome=""):
-    """Abre conversa com um número novo, sempre pelo número de quem está logado."""
-    canal = Canal.objects.filter(atendente=usuario).first()
+def escolher_canal(usuario, canal_id=None):
+    """Por qual número sai a conversa nova: o escolhido, ou o único liberado para a pessoa."""
+    canais = Canal.objects.do_usuario(usuario).filter(arquivado=False)
+    if canal_id:
+        canal = canais.filter(pk=canal_id).first()
+        if canal is None:
+            raise NaoPodeEnviar("Este número não está liberado para você.")
+        return canal
+    conectados = list(canais.filter(status=Canal.Status.CONECTADO)[:2])
+    if not conectados:
+        raise NaoPodeEnviar("Você não tem um número de WhatsApp conectado. Peça ao admin para liberar um.")
+    if len(conectados) > 1:
+        raise NaoPodeEnviar("Escolha por qual número a conversa vai sair.")
+    return conectados[0]
+
+
+def iniciar_conversa(usuario, telefone, nome="", canal=None):
+    """Abre conversa com um número novo pelo número escolhido. Quem abre fica sendo o dono."""
+    canal = escolher_canal(usuario, canal)
     _exigir_conectado(canal)
     confirmado = openwa.verificar_numero(canal.sessao_id, telefone)
     if confirmado is None:
@@ -199,7 +214,12 @@ def iniciar_conversa(usuario, telefone, nome=""):
         lid = None  # se faltar, o contato é unido quando a resposta chegar
     with transaction.atomic():
         contato = obter_contato(telefone=confirmado, lid=lid, nome=nome, origem=Contato.Origem.MANUAL)
-        return obter_conversa(canal, contato)
+        conversa = obter_conversa(canal, contato)
+        if conversa.dono_id is None:
+            conversa.dono = usuario
+            conversa.save(update_fields=["dono"])
+            conversa.tocar()
+        return conversa
 
 
 def _exigir_conectado(canal):

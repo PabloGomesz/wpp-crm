@@ -5,7 +5,7 @@ Backend Django das conversas por WhatsApp. O CRM em PHP continua cuidando do res
 | App | O que faz |
 |---|---|
 | `core` | Usuários, papéis (atendente e gestor) |
-| `canais` | Número de cada atendente, QR code e webhooks. Só `canais/openwa.py` conhece a API do OpenWA |
+| `canais` | Os números de WhatsApp, quem tem acesso a cada um, QR code e webhooks. Só `canais/openwa.py` conhece a API do OpenWA |
 | `contatos` | Cliente, telefone e ID do lead no CRM |
 | `conversas` | Conversas, mensagens, dono, não lidas e arquivadas |
 | `painel_teste` | Tela provisória para testar |
@@ -45,14 +45,17 @@ Usa a sessão do Django. `POST`, `PUT`, `PATCH` e `DELETE` exigem o cabeçalho `
 
 | Rota | Uso |
 |---|---|
-| `GET /api/eu/`, `GET /api/usuarios/` | Usuário logado; opções de dono |
-| `GET /api/canais/` | Números (gestor vê todos). `ativo` é o estado agora; `fora_do_ar` fica `true` após 2 minutos de queda, e é o campo para mostrar o aviso |
-| `GET /api/canais/meu/` | Status do meu número e QR code |
-| `POST /api/canais/meu/conectar/`, `.../desconectar/` | Vincular ou desvincular |
-| `GET /api/conversas/?filtro=&busca=&etiqueta=<id>&page=` | `todas`, `nao_lidas`, `minhas`, `sem_dono`, `arquivadas` |
+| `GET /api/eu/`, `GET /api/usuarios/?canal=<id>` | Usuário logado; opções de dono (com `canal`, só quem pode ficar com conversas daquele número) |
+| `GET /api/canais/?arquivados=1` | Números liberados para a pessoa (gestor vê todos; `arquivados=1` inclui os arquivados). Cada um traz `nome`, `telefone`, `acessos` (`id` no CRM e `nome`), `ativo` (o estado agora) e `fora_do_ar` (`true` após 2 minutos de queda: é o campo para mostrar o aviso) |
+| `POST /api/canais/` | Só gestor: `{"nome", "acessos": [{"id", "nome"}]}` cria um número (conecte depois) |
+| `GET /api/canais/<id>/` | O número; para o gestor, com o QR code em `qr` enquanto espera a leitura |
+| `PATCH /api/canais/<id>/` | Só gestor: `{"nome", "acessos", "transferir", "arquivado"}`. `acessos` é a lista completa; `transferir` diz para quem vão as conversas de quem perdeu o acesso (`{"id no CRM": id no CRM ou null}`, null = sem dono). Arquivar desconecta e esconde, sem apagar conversas |
+| `POST /api/canais/<id>/conectar/`, `.../desconectar/` | Só gestor: gera o QR code ou desliga o número |
+| `GET /api/conversas/?filtro=&busca=&etiqueta=<id>&canal=<id>&page=` | `todas`, `nao_lidas`, `minhas`, `sem_dono`, `arquivadas`. A lista traz todas as conversas dos números liberados para a pessoa |
 | `GET /api/conversas/?lead=<id no CRM>` | Todas as conversas do lead, arquivadas também, inclusive as que a pessoa só pode ler (veja abaixo) |
-| `POST /api/conversas/` | `{"telefone", "nome"}` abre conversa nova |
-| `PATCH /api/conversas/<id>/` | `{"arquivada", "dono", "crm_lead_id"}` (dono: só gestor) |
+| `POST /api/conversas/` | `{"telefone", "nome", "canal"}` abre conversa nova pelo número escolhido (`canal` pode faltar se a pessoa tem um só) e quem abre fica sendo o dono |
+| `POST /api/conversas/<id>/pegar/` | Fica com uma conversa sem dono (409 se alguém pegou antes) |
+| `PATCH /api/conversas/<id>/` | `{"arquivada", "dono", "crm_lead_id"}` (dono: só gestor, e só para quem tem acesso ao número) |
 | `GET /api/conversas/<id>/mensagens/?antes_de=<id>` | 50 por vez, da mais recente para trás |
 | `POST /api/conversas/<id>/mensagens/` | `{"texto", "citada"}` envia; `citada` é o `id` da mensagem respondida (opcional, vale também em `arquivos/`) |
 | `GET /api/eventos/` | Tempo real, para usar com `EventSource`: veja abaixo |
@@ -70,6 +73,14 @@ Usa a sessão do Django. `POST`, `PUT`, `PATCH` e `DELETE` exigem o cabeçalho `
 O navegador pede ao CRM um passe assinado que vale 1 minuto e o troca em `POST /api/entrar/` por uma sessão
 de 30 minutos. `admin` e `lider` entram como gestor; os outros papéis, como atendente. O usuário é criado no
 primeiro acesso. Sem sessão a API responde 401; sem permissão, 403.
+
+### Quem vê e quem responde
+
+O gestor (`admin` e `lider` no CRM) conecta os números e escolhe quem tem acesso a cada um. Quem tem acesso vê
+todas as conversas daquele número, com o histórico. Toda conversa nova chega **sem dono**: quem tem acesso
+pega (`pegar/`), e responder numa conversa sem dono também pega. Só o dono responde, etiqueta e arquiva; os
+outros com acesso leem (`somente_leitura: true`; `pode_pegar: true` quando está sem dono). O gestor vê e
+responde em todas e é o único que troca o dono.
 
 O passe pode trazer `leads`, a lista dos IDs dos leads que a pessoa cuida no CRM (pré-venda, closer ou CS).
 Ela passa a **ler** as conversas desses leads atendidas por outra pessoa, para ter o contexto, mas não

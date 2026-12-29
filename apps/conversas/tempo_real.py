@@ -109,7 +109,7 @@ def visiveis(usuario, conversas, canais):
             eventos.append(evento("conversas", {"ids": ids}))
     if canais:
         qs = Canal.objects.filter(id__in=canais)
-        if usuario.eh_gestor or qs.filter(atendente=usuario).exists():
+        if usuario.eh_gestor or qs.filter(acessos=usuario).exists():
             eventos.append(evento("canais", {}))
     liberar_conexao()
     return eventos

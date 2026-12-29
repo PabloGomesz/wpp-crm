@@ -93,18 +93,33 @@ class ConversaSerializer(serializers.ModelSerializer):
     previa_direcao = serializers.CharField(read_only=True, default=None)
     etiquetas = EtiquetaSerializer(many=True)
     somente_leitura = serializers.SerializerMethodField()
+    # Sem dono e num número liberado para a pessoa: ela pode pegar (ou responder, o que também pega).
+    pode_pegar = serializers.SerializerMethodField()
 
     class Meta:
         model = Conversa
         fields = [
             "id", "contato", "dono", "canal", "arquivada", "nao_lidas", "ultima_mensagem_em", "previa",
-            "previa_direcao", "etiquetas", "somente_leitura",
+            "previa_direcao", "etiquetas", "somente_leitura", "pode_pegar",
         ]  # fmt: skip
 
+    def _usuario(self):
+        return getattr(self.context.get("request"), "user", None)
+
+    def _pode_editar(self, c):
+        usuario = self._usuario()
+        if not usuario or not usuario.is_authenticated:
+            return False
+        if not hasattr(self, "_liberados"):  # uma consulta por lista, não uma por conversa
+            self._liberados = set(usuario.canais.values_list("id", flat=True))
+        return c.editavel_por(usuario, self._liberados)
+
     def get_somente_leitura(self, c):
-        """Conversa de um lead que a pessoa cuida, mas atendida por outra: dá para ler, não para responder."""
-        usuario = getattr(self.context.get("request"), "user", None)
-        return bool(usuario) and not c.editavel_por(usuario)
+        """Conversa de outra pessoa: dá para ler (e ter o contexto), não para responder."""
+        return not self._pode_editar(c)
+
+    def get_pode_pegar(self, c):
+        return c.dono_id is None and self._pode_editar(c)
 
     def get_contato(self, c):
         return {
@@ -120,7 +135,7 @@ class ConversaSerializer(serializers.ModelSerializer):
         return {"id": c.dono_id, "nome": c.dono.nome} if c.dono else None
 
     def get_canal(self, c):
-        return {"id": str(c.canal_id), "telefone": c.canal.telefone, "status": c.canal.status}
+        return {"id": str(c.canal_id), "nome": c.canal.nome, "telefone": c.canal.telefone, "status": c.canal.status}
 
     def get_previa(self, c):
         tipo = getattr(c, "previa_tipo", None)
@@ -135,6 +150,8 @@ class ConversaSerializer(serializers.ModelSerializer):
 class NovaConversaSerializer(serializers.Serializer):
     telefone = serializers.CharField(max_length=30)
     nome = serializers.CharField(max_length=255, required=False, allow_blank=True, default="")
+    # Por qual número sai. Pode ficar vazio quando a pessoa tem um só número liberado.
+    canal = serializers.UUIDField(required=False, allow_null=True, default=None)
 
     def validate_telefone(self, valor):
         telefone = normalizar_telefone(valor)

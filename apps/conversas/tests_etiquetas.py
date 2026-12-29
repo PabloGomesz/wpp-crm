@@ -71,5 +71,5 @@ class EtiquetaTests(Base):
 
     def test_lista_nao_faz_uma_consulta_por_conversa(self):
         self.api.put(self.url)
-        with self.assertNumQueries(3):  # contagem, conversas e etiquetas
+        with self.assertNumQueries(4):  # contagem, conversas, etiquetas e os números liberados
             self.lista()

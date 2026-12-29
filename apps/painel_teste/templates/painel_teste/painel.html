@@ -77,8 +77,8 @@ button.avatar{padding:0;border:0}
   <button type="button" id="anexar" disabled>Anexar</button><button type="button" id="gravar" disabled>Gravar</button><textarea aria-label="Mensagem" placeholder="Enter envia, Shift+Enter pula linha" maxlength="4096" disabled></textarea>
   <button class="p" disabled>Enviar</button></form>
 </section>
-<section id="canal" aria-label="Meu número"><div class="caixa">
-  <strong>Meu WhatsApp</strong><p id="estado">Carregando…</p>
+<section id="canal" aria-label="Número"><div class="caixa">
+  <strong>WhatsApp</strong> <select id="numero" aria-label="Número"></select> <button id="novo-numero" hidden>Novo número</button><p id="estado">Carregando…</p>
   <img id="qr" alt="QR code para conectar o WhatsApp" hidden>
   <p id="dica" hidden>No celular: WhatsApp &gt; Aparelhos conectados &gt; Conectar um aparelho.</p>
   <button id="conectar" class="p" hidden>Conectar</button> <button id="desconectar" hidden>Desconectar</button>
@@ -120,12 +120,21 @@ function mostrarCanal(c){
   $('conectar').hidden = c.status && !['created', 'disconnected', 'failed'].includes(c.status);
   $('desconectar').hidden = !$('conectar').hidden;
 }
-async function carregarCanal(){ mostrarCanal(await api('canais/meu/')); }
+// Os números liberados para quem está logado; o escolhido é o usado nas conversas novas.
+async function carregarCanal(){
+  const canais = await api('canais/'), sel = $('numero'), antes = sel.value;
+  sel.replaceChildren(...canais.map(c => { const o = el('option', `${c.nome || 'Sem nome'}${c.telefone ? ' · ' + c.telefone : ''}`); o.value = c.id; return o; }));
+  if (canais.some(c => c.id === antes)) sel.value = antes;
+  if (!sel.value) { $('estado').textContent = gestor ? 'Nenhum número. Crie um em "Novo número".' : 'Nenhum número liberado para você.'; $('conectar').hidden = $('desconectar').hidden = $('qr').hidden = true; return; }
+  const c = await api(`canais/${sel.value}/`);
+  mostrarCanal(c);
+  if (!gestor) $('conectar').hidden = $('desconectar').hidden = true;
+}
 const hora = d => d ? new Date(d).toLocaleString('pt-BR', {dateStyle: 'short', timeStyle: 'short'}) : 'nunca';
 let ultimasQuedas = '';
 async function carregarEquipe(){
   const canais = await api('canais/');
-  const quedas = canais.filter(c => c.fora_do_ar).map(c => `O WhatsApp de ${c.atendente}${c.telefone ? ` (${c.telefone})` : ''} está fora do ar desde ${hora(c.caiu_em)}. ${c.erro || c.status_texto}`);
+  const quedas = canais.filter(c => c.fora_do_ar).map(c => `O WhatsApp ${c.nome || ''}${c.telefone ? ` (${c.telefone})` : ''} está fora do ar desde ${hora(c.caiu_em)}. ${c.erro || c.status_texto}`);
   if (gestor) {
     const d = await api('armazenamento/'), gb = n => (n / 1024 ** 3).toLocaleString('pt-BR', {maximumFractionDigits: 1}) + ' GB';
     if (d.nivel !== 'ok') quedas.push(`${d.nivel === 'critico' ? 'Disco quase cheio' : 'Pouco espaço em disco'}: restam ${gb(d.livre)} de ${gb(d.total)}.${d.nivel === 'critico' ? ' O sistema pode parar de receber mensagens.' : ''}`);
@@ -134,8 +143,8 @@ async function carregarEquipe(){
   // Só mexe quando muda, para o leitor de tela não repetir o aviso.
   if (quedas.join() !== ultimasQuedas) { ultimasQuedas = quedas.join(); $('quedas').replaceChildren(...quedas.map(q => el('p', q))); }
   $('equipe').hidden = !gestor;
-  if (gestor) $('numeros').replaceChildren(...canais.map(c => { const l = el('li', `${c.ativo ? '🟢' : '🔴'} ${c.atendente}${c.telefone ? ' · ' + c.telefone : ''}`);
-    l.append(el('small', `${c.status_texto} · verificado em ${hora(c.verificado_em)}`)); return l; }));
+  if (gestor) $('numeros').replaceChildren(...canais.map(c => { const l = el('li', `${c.ativo ? '🟢' : '🔴'} ${c.nome || 'Sem nome'}${c.telefone ? ' · ' + c.telefone : ''}`);
+    l.append(el('small', `${c.status_texto} · verificado em ${hora(c.verificado_em)} · acesso: ${c.acessos.map(a => a.nome).join(', ') || 'ninguém'}`)); return l; }));
 }
 async function carregarLista(){
   const p = new URLSearchParams({filtro: $('filtro').value, busca: $('busca').value, etiqueta: $('filtro-etiqueta').value});
@@ -345,10 +354,12 @@ $('enviar').onsubmit = e => { e.preventDefault(); const texto = campo.value; if 
   tentar(async () => { await api(`conversas/${atual.id}/mensagens/`, 'POST', {texto, citada: citando?.id ?? null}); campo.value = ''; citar(null); await carregarMensagens(); await carregarLista(); })
     .finally(() => { botao.disabled = false; }); };
 campo.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); $('enviar').requestSubmit(); } };
-$('nova').onsubmit = e => { e.preventDefault(); const f = e.target; tentar(async () => { await abrir(await api('conversas/', 'POST', {telefone: f.telefone.value})); f.reset(); }); };
+$('nova').onsubmit = e => { e.preventDefault(); const f = e.target; tentar(async () => { await abrir(await api('conversas/', 'POST', {telefone: f.telefone.value, canal: $('numero').value || null})); f.reset(); }); };
 $('arquivar').onclick = () => tentar(async () => { await abrir(await api(`conversas/${atual.id}/`, 'PATCH', {arquivada: !atual.arquivada})); });
-$('conectar').onclick = () => tentar(async () => { $('conectar').disabled = true; try { mostrarCanal(await api('canais/meu/conectar/', 'POST')); } finally { $('conectar').disabled = false; } });
-$('desconectar').onclick = () => { if (confirm('Desconectar este número do CRM?')) tentar(async () => mostrarCanal(await api('canais/meu/desconectar/', 'POST'))); };
+$('conectar').onclick = () => tentar(async () => { $('conectar').disabled = true; try { mostrarCanal(await api(`canais/${$('numero').value}/conectar/`, 'POST')); } finally { $('conectar').disabled = false; } });
+$('desconectar').onclick = () => { if (confirm('Desconectar este número do CRM?')) tentar(async () => mostrarCanal(await api(`canais/${$('numero').value}/desconectar/`, 'POST'))); };
+$('numero').onchange = () => tentar(carregarCanal);
+$('novo-numero').onclick = () => { const nome = prompt('Nome do número (ex.: 54 99999-0000 - Bruna)'); if (nome) tentar(async () => { const c = await api('canais/', 'POST', {nome}); await carregarCanal(); $('numero').value = c.id; await carregarCanal(); }); };
 $('filtro').onchange = $('filtro-etiqueta').onchange = $('busca').oninput = () => tentar(carregarLista);
 
 let falhaCiclo = false, gestor = false;
@@ -377,7 +388,7 @@ setInterval(() => {
   else if (!$('qr').hidden) atualizar(carregarCanal);
 }, 3000);
 ligarTempoReal();
-api('eu/').then(u => { gestor = u.papel === 'gestor'; $('eu').textContent = `${u.nome} (${u.papel})`; if (gestor) atualizar(carregarEquipe); });
+api('eu/').then(u => { gestor = u.papel === 'gestor'; $('eu').textContent = `${u.nome} (${u.papel})`; $('novo-numero').hidden = !gestor; atualizar(carregarCanal, ...(gestor ? [carregarEquipe] : [])); });
 </script>
 </body>
 </html>

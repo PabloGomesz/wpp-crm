@@ -4,8 +4,8 @@ from . import views, webhooks
 
 urlpatterns = [
     path("canais/", views.lista),
-    path("canais/meu/", views.meu),
-    path("canais/meu/conectar/", views.conectar),
-    path("canais/meu/desconectar/", views.desconectar),
+    path("canais/<uuid:canal_id>/", views.detalhe),
+    path("canais/<uuid:canal_id>/conectar/", views.conectar),
+    path("canais/<uuid:canal_id>/desconectar/", views.desconectar),
     path("webhooks/openwa/<uuid:canal_id>/", webhooks.openwa, name="webhook_openwa"),
 ]

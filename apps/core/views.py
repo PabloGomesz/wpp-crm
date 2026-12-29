@@ -1,6 +1,9 @@
+import uuid
+
 from django.conf import settings
 from django.contrib.auth import login, logout
 from django.middleware.csrf import get_token
+from django.db.models import Q
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.response import Response
 
@@ -13,6 +16,7 @@ def resumo(usuario):
         "id": usuario.id,
         "nome": usuario.nome,
         "papel": "gestor" if usuario.eh_gestor else usuario.papel,
+        "crm_id": usuario.crm_id,
     }
 
 
@@ -47,7 +51,16 @@ def eu(request):
 
 @api_view(["GET"])
 def usuarios(request):
-    """Opções do seletor de dono: o gestor vê a equipe, o atendente vê só a si."""
+    """Opções do seletor de dono: o gestor vê a equipe, o atendente vê só a si.
+    ?canal=<id>: só quem pode ficar com conversas daquele número (quem tem acesso e os gestores)."""
     if not request.user.eh_gestor:
         return Response([resumo(request.user)])
-    return Response([resumo(u) for u in Usuario.objects.filter(is_active=True).order_by("first_name", "username")])
+    pessoas = Usuario.objects.filter(is_active=True, is_staff=False, is_superuser=False)
+    canal = request.query_params.get("canal", "")
+    if canal:
+        try:
+            uuid.UUID(canal)
+        except ValueError:
+            return Response([])
+        pessoas = pessoas.filter(Q(canais__id=canal) | Q(papel=Usuario.Papel.GESTOR)).distinct()
+    return Response([resumo(u) for u in pessoas.order_by("first_name", "username")])

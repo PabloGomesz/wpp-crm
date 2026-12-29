@@ -20,7 +20,8 @@ class Base(TestCase):
         self.ana = Usuario.objects.create_user("ana", password="x")
         self.bia = Usuario.objects.create_user("bia", password="x")
         self.gestor = Usuario.objects.create_user("gestor", password="x", papel="gestor")
-        self.canal = Canal.objects.create(atendente=self.ana, sessao_id="s1", status="ready")
+        self.canal = Canal.objects.create(nome="Ana", sessao_id="s1", status="ready")
+        self.canal.acessos.add(self.ana)
         self.api = self.logar(self.ana)
         # Nos testes nada vai para a thread que busca fotos e nomes.
         pedir = patch("apps.contatos.perfil.fila.pedir")
@@ -58,7 +59,8 @@ class WebhookTests(Base):
             self.assertEqual(self.webhook("message.received", self.msg()).status_code, 200)
         self.webhook("message.received", self.msg(), chave="outra")
         c = Conversa.objects.get()
-        self.assertEqual((c.nao_lidas, c.dono, c.contato.nome), (1, self.ana, "Rogério"))
+        # Conversa nova chega sem dono: quem tem o número liberado pega.
+        self.assertEqual((c.nao_lidas, c.dono, c.contato.nome), (1, None, "Rogério"))
         self.assertEqual(Mensagem.objects.get().texto, "Quanto custa?")
 
     def test_assinatura_invalida(self):
@@ -146,9 +148,14 @@ class ApiTests(Base):
         self.assertEqual(bia.post(self.url + "mensagens/", {"texto": "x"}).status_code, 404)
         self.assertEqual(gestor.get("/api/conversas/").data["count"], 1)
         self.assertEqual(self.api.patch(self.url, {"dono": self.bia.id}, format="json").status_code, 403)
+        # Só fica com a conversa quem tem o número liberado.
+        self.assertEqual(gestor.patch(self.url, {"dono": self.bia.id}, format="json").status_code, 400)
+        self.canal.acessos.add(self.bia)
         self.assertEqual(gestor.patch(self.url, {"dono": self.bia.id}, format="json").status_code, 200)
         self.assertEqual(bia.get("/api/conversas/").data["count"], 1)
-        self.assertEqual(self.api.get("/api/conversas/").data["count"], 0)
+        # A Ana continua vendo (o número é liberado para ela), mas não responde mais.
+        self.assertEqual(self.api.get("/api/conversas/").data["results"][0]["somente_leitura"], True)
+        self.assertEqual(self.api.post(self.url + "mensagens/", {"texto": "x"}).status_code, 403)
 
     def test_envia(self):
         r = self.enviar(return_value={"messageId": "x1"})
@@ -177,7 +184,7 @@ class ApiTests(Base):
         def total(**p):
             return self.api.get("/api/conversas/", p).data["count"]
 
-        self.assertEqual((total(filtro="nao_lidas"), total(filtro="sem_dono")), (1, 0))
+        self.assertEqual((total(filtro="nao_lidas"), total(filtro="sem_dono"), total(filtro="minhas")), (1, 1, 0))
         self.assertEqual((total(busca="98765-4321"), total(busca="rog"), total(busca="zz")), (1, 1, 0))
         self.api.post(self.url + "lida/")
         self.assertEqual(total(filtro="nao_lidas"), 0)

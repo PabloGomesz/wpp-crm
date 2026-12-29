@@ -68,8 +68,7 @@ def _garantir_webhook(canal):
         openwa.criar_webhook(canal.sessao_id, url, canal.webhook_segredo, EVENTOS)
 
 
-def conectar(usuario):
-    canal, _ = Canal.objects.get_or_create(atendente=usuario)
+def conectar(canal):
     _aplicar(canal, _obter_ou_criar_sessao(canal))
     # Antes de iniciar, para nenhum evento se perder.
     _garantir_webhook(canal)
@@ -132,7 +131,7 @@ def desconectar(canal):
 
 def verificar_todos(conferir_webhooks=True):
     """Confere no OpenWA se os números estão ativos, com uma única consulta para todos."""
-    canais = list(Canal.objects.filter(monitorar=True).select_related("atendente"))
+    canais = list(Canal.objects.filter(monitorar=True))
     if not canais:
         return []
     try:

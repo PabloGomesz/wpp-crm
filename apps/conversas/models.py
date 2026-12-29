@@ -1,5 +1,6 @@
 import uuid
 
+from django.apps import apps
 from django.conf import settings
 from django.core.validators import RegexValidator
 from django.db import models
@@ -8,28 +9,36 @@ from django.db.models.functions import Lower
 from django.utils import timezone
 
 
-def _do_atendente(usuario):
-    """As conversas que o atendente atende: as suas e as sem dono que chegaram no seu número."""
-    return Q(dono=usuario) | Q(dono=None, canal__atendente=usuario)
+def _dos_numeros(usuario):
+    """Conversas dos números liberados para a pessoa (subconsulta, para não repetir linhas)."""
+    acessos = apps.get_model("canais", "Canal").acessos.through.objects.filter(usuario=usuario)
+    return Q(canal_id__in=acessos.values("canal_id"))
 
 
 class ConversaQuerySet(models.QuerySet):
-    def visiveis_para(self, usuario):
-        """Gestor vê tudo. Atendente vê as que atende e, só para ler, as dos leads que cuida no CRM
-        (pré-venda, closer ou CS), para ter o contexto do que já foi conversado com o lead."""
+    def da_lista(self, usuario):
+        """A lista de atendimento: todas as conversas dos números liberados para a pessoa, e as que são dela."""
         if usuario.eh_gestor:
             return self
-        regra = _do_atendente(usuario)
+        return self.filter(_dos_numeros(usuario) | Q(dono=usuario))
+
+    def visiveis_para(self, usuario):
+        """O que a pessoa pode abrir: a lista de atendimento e, só para ler, as conversas dos leads
+        que ela cuida no CRM (pré-venda, closer ou CS), para ter o contexto do lead."""
+        if usuario.eh_gestor:
+            return self
+        regra = _dos_numeros(usuario) | Q(dono=usuario)
         leads = getattr(usuario, "crm_leads", ())
         if leads:
             regra |= Q(contato__crm_lead_id__in=leads)
         return self.filter(regra)
 
     def editaveis_para(self, usuario):
-        """Onde a pessoa pode responder, etiquetar, arquivar e marcar como lida."""
+        """Onde a pessoa pode responder, etiquetar, arquivar e marcar como lida: nas suas e nas sem
+        dono dos números liberados para ela. Quem responde numa sem dono passa a ser o dono."""
         if usuario.eh_gestor:
             return self
-        return self.filter(_do_atendente(usuario))
+        return self.filter(Q(dono=usuario) | (Q(dono=None) & _dos_numeros(usuario)))
 
     def tocar(self):
         """Avisa as telas abertas de que algo mudou nestas conversas."""
@@ -84,10 +93,26 @@ class Conversa(models.Model):
     def tocar(self):
         Conversa.objects.filter(pk=self.pk).tocar()
 
-    def editavel_por(self, usuario):
-        return usuario.eh_gestor or self.dono_id == usuario.id or (
-            self.dono_id is None and self.canal.atendente_id == usuario.id
-        )
+    def editavel_por(self, usuario, liberados=None):
+        """liberados: ids dos números liberados para a pessoa, quando já se sabe (evita uma consulta por conversa)."""
+        if usuario.eh_gestor or self.dono_id == usuario.id:
+            return True
+        if self.dono_id is not None:
+            return False
+        if liberados is not None:
+            return self.canal_id in liberados
+        return self.canal.acessos.filter(pk=usuario.pk).exists()
+
+    def pegar(self, usuario):
+        """Fica com a conversa se ninguém pegou antes. Devolve se conseguiu (ou se já era dela)."""
+        if self.dono_id == usuario.id:
+            return True
+        if Conversa.objects.filter(pk=self.pk, dono=None).update(dono=usuario):
+            self.dono = usuario
+            self.tocar()
+            return True
+        self.refresh_from_db(fields=["dono"])
+        return self.dono_id == usuario.id
 
 
 def caminho_arquivo(mensagem, nome):

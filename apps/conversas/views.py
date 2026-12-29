@@ -58,8 +58,11 @@ class ConversaViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
         lead = self.request.query_params.get("lead", "")
         if lead:
             return qs.filter(contato__crm_lead_id=lead) if lead.isdecimal() else qs.none()
-        # A lista de atendimento mostra só as conversas que a pessoa atende.
-        qs = qs.editaveis_para(self.request.user)
+        # A lista de atendimento mostra as conversas dos números liberados para a pessoa.
+        qs = qs.da_lista(self.request.user)
+        canal = self.request.query_params.get("canal", "")
+        if canal:
+            qs = qs.filter(canal_id=canal) if re.fullmatch(r"[0-9a-fA-F-]{32,36}", canal) else qs.none()
         filtro = self.request.query_params.get("filtro", "todas")
         qs = qs.filter(arquivada=filtro == "arquivadas")
         if filtro == "nao_lidas":
@@ -91,6 +94,14 @@ class ConversaViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
             raise PermissionDenied("Esta conversa é atendida por outra pessoa: você pode ler, mas não responder nem alterar.")
         return conversa
 
+    def get_object_para_responder(self):
+        """Quem responde numa conversa sem dono passa a ser o dono (o gestor responde sem pegar)."""
+        conversa = self.get_object_editavel()
+        usuario = self.request.user
+        if conversa.dono_id is None and not usuario.eh_gestor and not conversa.pegar(usuario):
+            raise PermissionDenied(f"{conversa.dono.nome if conversa.dono else 'Outra pessoa'} pegou esta conversa antes de você.")
+        return conversa
+
     def create(self, request):
         s = NovaConversaSerializer(data=request.data)
         s.is_valid(raise_exception=True)
@@ -102,8 +113,19 @@ class ConversaViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
             return Response({"erro": str(e)}, status=502)
         visivel = self.get_queryset().editaveis_para(request.user).filter(pk=conversa.pk).first()
         if visivel is None:
-            return Response({"erro": "Este contato já está com outro atendente."}, status=409)
+            dono = conversa.dono.nome if conversa.dono else "outra pessoa"
+            return Response({"erro": f"Este contato já está com {dono} neste número."}, status=409)
         return Response(self.get_serializer(visivel).data, status=201)
+
+    @action(detail=True, methods=["post"])
+    def pegar(self, request, pk=None):
+        """Fica com uma conversa sem dono de um número liberado para a pessoa."""
+        conversa = self.get_object()
+        if not conversa.canal.acessivel_por(request.user):
+            raise PermissionDenied("Este número não está liberado para você.")
+        if not conversa.pegar(request.user):
+            return Response({"erro": f"{conversa.dono.nome} pegou esta conversa antes de você."}, status=409)
+        return Response(self.get_serializer(self.get_object()).data)
 
     def partial_update(self, request, pk=None):
         conversa = self.get_object_editavel()
@@ -112,6 +134,9 @@ class ConversaViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
         dados = s.validated_data
         if "dono" in dados and not request.user.eh_gestor:
             raise PermissionDenied("Só o gestor pode trocar o dono da conversa.")
+        novo = dados.get("dono")
+        if novo is not None and not conversa.canal.acessivel_por(novo):
+            return Response({"erro": f"O número desta conversa não está liberado para {novo.nome}."}, status=400)
         campos = [c for c in ("arquivada", "dono") if c in dados]
         for campo in campos:
             setattr(conversa, campo, dados[campo])
@@ -144,7 +169,7 @@ class ConversaViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
 
     @action(detail=True, methods=["post"], parser_classes=[MultiPartParser])
     def arquivos(self, request, pk=None):
-        conversa = self.get_object_editavel()
+        conversa = self.get_object_para_responder()
         s = EnviarArquivoSerializer(data=request.data, context={"conversa": conversa})
         s.is_valid(raise_exception=True)
         d = s.validated_data
@@ -163,7 +188,7 @@ class ConversaViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
 
     @action(detail=True, methods=["get", "post"])
     def mensagens(self, request, pk=None):
-        conversa = self.get_object_editavel() if request.method == "POST" else self.get_object()
+        conversa = self.get_object_para_responder() if request.method == "POST" else self.get_object()
         if request.method == "POST":
             s = EnviarSerializer(data=request.data, context={"conversa": conversa})
             s.is_valid(raise_exception=True)
@@ -203,8 +228,8 @@ class EtiquetaViewSet(viewsets.ModelViewSet):
             raise PermissionDenied("Só o gestor pode criar, alterar ou excluir etiquetas.")
 
     def list(self, request):
-        # Quantas conversas usam cada uma, entre as que o usuário atende.
-        visiveis = Conversa.objects.editaveis_para(request.user)
+        # Quantas conversas usam cada uma, entre as da lista de atendimento da pessoa.
+        visiveis = Conversa.objects.da_lista(request.user)
         usos = dict(
             visiveis.filter(etiquetas__isnull=False)
             .order_by()
