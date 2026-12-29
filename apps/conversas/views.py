@@ -60,9 +60,32 @@ class ConversaViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets
             return qs.filter(contato__crm_lead_id=lead) if lead.isdecimal() else qs.none()
         # A lista de atendimento mostra as conversas dos números liberados para a pessoa.
         qs = qs.da_lista(self.request.user)
+        # ?canal=<id>[,<id>...]: um ou mais números.
         canal = self.request.query_params.get("canal", "")
         if canal:
-            qs = qs.filter(canal_id=canal) if re.fullmatch(r"[0-9a-fA-F-]{32,36}", canal) else qs.none()
+            canais = canal.split(",")
+            if not all(re.fullmatch(r"[0-9a-fA-F-]{32,36}", c) for c in canais):
+                return qs.none()
+            qs = qs.filter(canal_id__in=canais)
+        # Filtros que se combinam: dentro do mesmo grupo vale qualquer um dos marcados; entre grupos, todos.
+        # ?dono=eu,ninguem  ?leitura=lidas,nao_lidas  ?espera=atendente,contato
+        usuario = self.request.user
+        grupos = {
+            "dono": {"eu": Q(dono=usuario), "ninguem": Q(dono=None)},
+            "leitura": {"lidas": Q(nao_lidas=0), "nao_lidas": Q(nao_lidas__gt=0)},
+            # Sem resposta do atendente: a última mensagem é do contato. Aguardando o contato: é nossa.
+            "espera": {"atendente": Q(previa_direcao=Mensagem.Direcao.ENTRADA), "contato": Q(previa_direcao=Mensagem.Direcao.SAIDA)},
+        }
+        for nome, opcoes in grupos.items():
+            marcados = [v for v in self.request.query_params.get(nome, "").split(",") if v]
+            if not marcados:
+                continue
+            if any(v not in opcoes for v in marcados):
+                return qs.none()
+            condicao = Q()
+            for v in marcados:
+                condicao |= opcoes[v]
+            qs = qs.filter(condicao)
         filtro = self.request.query_params.get("filtro", "todas")
         qs = qs.filter(arquivada=filtro == "arquivadas")
         if filtro == "nao_lidas":

@@ -51,7 +51,7 @@ Usa a sessão do Django. `POST`, `PUT`, `PATCH` e `DELETE` exigem o cabeçalho `
 | `GET /api/canais/<id>/` | O número; para o gestor, com o QR code em `qr` enquanto espera a leitura |
 | `PATCH /api/canais/<id>/` | Só gestor: `{"nome", "acessos", "transferir", "arquivado"}`. `acessos` é a lista completa; `transferir` diz para quem vão as conversas de quem perdeu o acesso (`{"id no CRM": id no CRM ou null}`, null = sem dono). Arquivar desconecta e esconde, sem apagar conversas |
 | `POST /api/canais/<id>/conectar/`, `.../desconectar/` | Só gestor: gera o QR code ou desliga o número |
-| `GET /api/conversas/?filtro=&busca=&etiqueta=<id>&canal=<id>&page=` | `todas`, `nao_lidas`, `minhas`, `sem_dono`, `arquivadas`. A lista traz todas as conversas dos números liberados para a pessoa |
+| `GET /api/conversas/?filtro=&busca=&etiqueta=<id>&canal=<id>[,<id>]&dono=&leitura=&espera=&page=` | `filtro`: `todas`, `nao_lidas`, `minhas`, `sem_dono`, `arquivadas`. Filtros que se combinam (vários valores separados por vírgula; dentro do grupo vale qualquer um, entre grupos todos): `dono=eu,ninguem`, `leitura=lidas,nao_lidas`, `espera=atendente,contato` (`atendente`: a última mensagem é do contato; `contato`: a última é nossa). A lista traz todas as conversas dos números liberados para a pessoa |
 | `GET /api/conversas/?lead=<id no CRM>` | Todas as conversas do lead, arquivadas também, inclusive as que a pessoa só pode ler (veja abaixo) |
 | `POST /api/conversas/` | `{"telefone", "nome", "canal"}` abre conversa nova pelo número escolhido (`canal` pode faltar se a pessoa tem um só) e quem abre fica sendo o dono |
 | `POST /api/conversas/<id>/pegar/` | Fica com uma conversa sem dono (409 se alguém pegou antes) |

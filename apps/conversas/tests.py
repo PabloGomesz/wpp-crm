@@ -191,6 +191,31 @@ class ApiTests(Base):
         self.api.patch(self.url, {"arquivada": True}, format="json")
         self.assertEqual((total(), total(filtro="arquivadas")), (0, 1))
 
+    def test_filtros_combinados(self):
+        def total(**p):
+            return self.api.get("/api/conversas/", p).data["count"]
+
+        self.webhook("message.received", self.msg("m2", chat="5521999990000@c.us"), "k2")
+        c2 = Conversa.objects.exclude(pk=self.c.pk).get()
+        with patch.object(openwa, "enviar_texto", return_value={"messageId": "x9"}):
+            self.assertEqual(self.api.post(f"/api/conversas/{c2.id}/mensagens/", {"texto": "Oi"}, format="json").status_code, 201)
+        self.api.post(self.url + "lida/")
+        Conversa.objects.filter(pk=c2.pk).update(nao_lidas=3)
+        # self.c: sem dono, lida, a última mensagem é do contato. c2: da Ana, não lida, a última é nossa.
+        self.assertEqual((total(dono="eu"), total(dono="ninguem"), total(dono="eu,ninguem")), (1, 1, 2))
+        self.assertEqual((total(espera="atendente"), total(espera="contato"), total(espera="atendente,contato")), (1, 1, 2))
+        self.assertEqual((total(leitura="lidas"), total(leitura="nao_lidas")), (1, 1))
+        # Entre grupos diferentes, valem todos ao mesmo tempo.
+        self.assertEqual((total(dono="eu", espera="contato"), total(dono="eu", espera="atendente")), (1, 0))
+        self.assertEqual(total(dono="ninguem", leitura="lidas", espera="atendente"), 1)
+        # Um ou mais números.
+        outro = Canal.objects.create(nome="Outro", sessao_id="s2", status="ready")
+        outro.acessos.add(self.ana)
+        Conversa.objects.filter(pk=c2.pk).update(canal=outro)
+        self.assertEqual((total(canal=str(self.canal.id)), total(canal=f"{self.canal.id},{outro.id}")), (1, 2))
+        # Valor desconhecido não mostra nada (em vez de ignorar o filtro).
+        self.assertEqual((total(canal="xyz"), total(dono="outro"), total(espera="eu,contato")), (0, 0, 0))
+
     def test_paginacao_das_mensagens(self):
         for i in range(60):
             self.webhook("message.received", self.msg(f"p{i}"), f"p{i}")
